@@ -62,6 +62,9 @@ sequenceDiagram
 | `GuessResponse` | Interface (TypeScript) | Models JSON schema returned by `POST /guess` (`{correct: boolean, message?: string}`). |
 | `NextQuestionResponse` | Interface (TypeScript) | Models JSON schema returned by `GET /next` (`{slur, targets, correct_target, origin}`). |
 | `window.dataLayer` | Global Array | Standard GA4/GTM event bus for client-side telemetry. |
+| `window.gtag` | Global Function | Google Consent Mode v2 API (`default` in `base.jinja`, `update` in `app.ts`). |
+| `CONSENT_STORAGE_KEY` | `string` | `localStorage` key (`"dt_cookie_consent"`) mirroring the consent decision. |
+| `CONSENT_MAX_AGE_SECONDS` | `number` | Cookie TTL (`86400` seconds / 24 hours) for `dt_cookie_consent`. |
 | `currentSlur` | `string` | Tracks active question identifier across client interactions. |
 | `guessAttempts` | `number` | Counter tracking failed attempts before discovering the correct answer. |
 | `levelEnded` | `boolean` | State guard preventing duplicate `level_end` telemetry events. |
@@ -73,6 +76,9 @@ sequenceDiagram
 | `fireLevelStart` | `() -> void` | Pushes the GA4 recommended `level_start` event to `window.dataLayer`. |
 | `handleTargetClick` | `(e: MouseEvent) -> void` | Submits selected target to `/guess`, validates response, applies visual styling, and sends telemetry. |
 | `attachTargetListeners` | `() -> void` | Queries DOM for all `.target` elements and attaches `handleTargetClick`. |
+| `getConsentCookie` | `() -> string \| null` | Reads the `dt_cookie_consent` cookie value from `document.cookie`. |
+| `setConsentCookie` | `(value: string) -> void` | Writes `dt_cookie_consent` with `path=/`, `max-age=86400`, and `SameSite=Lax`. |
+| `handleConsentUpdate` | `(granted: boolean) -> void` | Persists consent to cookie and `localStorage`, calls `gtag("consent", "update", ...)`, pushes `cookie_consent_update` to `window.dataLayer`, and hides `#cookie-banner`. |
 
 ## Design Tokens & CSS Utilities Mapping
 
@@ -90,3 +96,6 @@ sequenceDiagram
 - **Accessibility & Modal Trap**: The interface utilizes the native HTML5 `<dialog>` element. Calling `dialog.showModal()` ensures focus trapping and screen reader isolation, while pressing the Escape key naturally dismisses the dialog.
 - **Fail-Safe Fallback**: If an asynchronous `/next` fetch fails due to network disconnection, client logic logs the error and gracefully falls back to `window.location.href = '/'` to recover.
 - **Micro-SPA Rendering Parity**: Question markup is rendered both server-side via Jinja2 (providing SEO indexability and fast initial paint) and reconstructed client-side via TypeScript DOM nodes (providing instantaneous gameplay without page refreshes).
+- **sGTM First-Party Tag Serving**: `base.jinja` loads the GTM Web Container through the server-side GTM custom Tag Serving Path (`https://go.dulltakes.golf/EJv2dYClMg/`), with the `<noscript>` fallback served via `https://go.dulltakes.golf/ns.html?id=GTM-NVG7578H`.
+- **Google Consent Mode v2 & Cookie Banner**: `base.jinja` initializes `gtag('consent', 'default', ...)` from the `dt_cookie_consent` cookie prior to loading GTM. When no cookie is present (or after the 24-hour TTL expires), `app.ts` reveals `#cookie-banner` and binds `#consent-yes-btn` / `#consent-no-btn` to `handleConsentUpdate()`, which updates `gtag('consent', 'update', ...)` and pushes `cookie_consent_update` to `window.dataLayer`.
+- **Microsoft Clarity**: `base.jinja` loads the Microsoft Clarity script (`https://www.clarity.ms/tag/zawsqbfegp`) alongside GTM.
